@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>نظام کهکشانی | منظومه شمسی تعاملی سه بعدی</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Vazirmatn', 'Poppins', 'Segoe UI', sans-serif;
+            color: white;
+        }
+        #info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(10px);
+            padding: 8px 18px;
+            border-radius: 30px;
+            font-size: 14px;
+            z-index: 100;
+            pointer-events: none;
+            border-left: 3px solid #ffaa44;
+            direction: rtl;
+            font-weight: 500;
+        }
+        #controls-note {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.5);
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 11px;
+            font-family: monospace;
+            z-index: 100;
+            pointer-events: none;
+            direction: ltr;
+        }
+        .title {
+            position: absolute;
+            top: 20px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            font-size: 1.4rem;
+            font-weight: bold;
+            text-shadow: 0 0 15px cyan;
+            background: linear-gradient(135deg, #fff, #aaddff);
+            background-clip: text;
+            -webkit-background-clip: text;
+            color: transparent;
+            z-index: 100;
+            pointer-events: none;
+            letter-spacing: 1px;
+        }
+        @media (max-width: 600px) {
+            .title { font-size: 1rem; top: 12px; }
+            #info { font-size: 10px; bottom: 12px; }
+            #controls-note { font-size: 8px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="title">🌌Live Solar System Web Page🪐</div>
+    <div id="info">
+         
+    </div>
+    <div id="controls-note">
+ </div>
+
+    <!-- بارگذاری Three.js و افزونه‌ها -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+        import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+        import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+        
+        // --- صحنه، دوربین، رندر ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x010114);
+        scene.fog = new THREE.FogExp2(0x010114, 0.0004); // فضای عمیق
+        
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 2000);
+        camera.position.set(0, 12, 28);
+        camera.lookAt(0, 0, 0);
+        
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+        renderer.toneMapping = THREE.ReinhardToneMapping;
+        renderer.toneMappingExposure = 1.2;
+        document.body.appendChild(renderer.domElement);
+        
+        // --- پست افکت درخشش (Bloom) برای خورشید و ستارگان ---
+        const renderScene = new RenderPass(scene, camera);
+        const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 1.2, 0.3, 0.85);
+        bloomPass.threshold = 0.1;
+        bloomPass.strength = 0.8;
+        bloomPass.radius = 0.5;
+        const effectComposer = new EffectComposer(renderer);
+        effectComposer.addPass(renderScene);
+        effectComposer.addPass(bloomPass);
+        
+        // --- کنترل دوربین با قابلیت حرکت موس و واکنش به ژیروسکوپ (اختیاری) ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = false;
+        controls.enableZoom = true;
+        controls.zoomSpeed = 1.2;
+        controls.rotateSpeed = 0.8;
+        controls.target.set(0, 0, 0);
+        
+        // --- نور محیطی و نقطه‌ای برای سیارات ---
+        const ambientLight = new THREE.AmbientLight(0x111122);
+        scene.add(ambientLight);
+        
+        // نور اصلی از خورشید (بعداً اضافه می‌شود)
+        const sunLight = new THREE.PointLight(0xffaa66, 2.5, 80);
+        sunLight.position.set(0, 0, 0);
+        scene.add(sunLight);
+        
+        // نور پرکننده فضا
+        const fillLight = new THREE.DirectionalLight(0x88aaff, 0.4);
+        fillLight.position.set(1, 2, 1);
+        scene.add(fillLight);
+        
+        // --- ذرات پس‌زمینه (کهکشان دور) ---
+        const starFieldGeometry = new THREE.BufferGeometry();
+        const starCount = 3500;
+        const starPositions = new Float32Array(starCount * 3);
+        for (let i = 0; i < starCount; i++) {
+            // توزیع در یک کره بزرگ
+            const radius = 180 + Math.random() * 70;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            starPositions[i*3] = Math.sin(phi) * Math.cos(theta) * radius;
+            starPositions[i*3+1] = Math.sin(phi) * Math.sin(theta) * radius * 0.6;
+            starPositions[i*3+2] = Math.cos(phi) * radius;
+        }
+        starFieldGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+        const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 0.25, transparent: true, opacity: 0.7 });
+        const starsField = new THREE.Points(starFieldGeometry, starMaterial);
+        scene.add(starsField);
+        
+        // ستاره های سوسوزن نزدیک تر (ذرات رنگی)
+        const starGlowCount = 1200;
+        const glowGeometry = new THREE.BufferGeometry();
+        const glowPositions = new Float32Array(starGlowCount * 3);
+        const glowColors = new Float32Array(starGlowCount * 3);
+        for (let i = 0; i < starGlowCount; i++) {
+            const r = 40 + Math.random() * 90;
+            const theta2 = Math.random() * Math.PI * 2;
+            const phi2 = Math.acos(2 * Math.random() - 1);
+            glowPositions[i*3] = Math.sin(phi2) * Math.cos(theta2) * r;
+            glowPositions[i*3+1] = Math.sin(phi2) * Math.sin(theta2) * r * 0.4;
+            glowPositions[i*3+2] = Math.cos(phi2) * r;
+            const colorChoice = Math.random() > 0.7 ? new THREE.Color(0xffaa88) : new THREE.Color(0xaaccff);
+            glowColors[i*3] = colorChoice.r;
+            glowColors[i*3+1] = colorChoice.g;
+            glowColors[i*3+2] = colorChoice.b;
+        }
+        glowGeometry.setAttribute('position', new THREE.BufferAttribute(glowPositions, 3));
+        glowGeometry.setAttribute('color', new THREE.BufferAttribute(glowColors, 3));
+        const glowPointsMat = new THREE.PointsMaterial({ size: 0.18, vertexColors: true, transparent: true, opacity: 0.8 });
+        const glowStars = new THREE.Points(glowGeometry, glowPointsMat);
+        scene.add(glowStars);
+        
+        // --- ایجاد خورشید (با درخشندگی فوق‌العاده)---
+        const sunGeometry = new THREE.SphereGeometry(2.2, 128, 128);
+        const sunMaterial = new THREE.MeshStandardMaterial({
+            color: 0xffaa55,
+            emissive: 0xff4422,
+            emissiveIntensity: 1.4,
+            metalness: 0.1,
+            roughness: 0.3
+        });
+        const sunMesh = new THREE.Mesh(sunGeometry, sunMaterial);
+        scene.add(sunMesh);
+        
+        // حلقه پلاسمایی دور خورشید
+        const coronaMat = new THREE.MeshBasicMaterial({ color: 0xff8844, transparent: true, opacity: 0.2, side: THREE.BackSide });
+        const corona = new THREE.Mesh(new THREE.SphereGeometry(2.5, 64, 64), coronaMat);
+        scene.add(corona);
+        
+        // --- داده‌های سیارات (نام، رنگ، اندازه، فاصله، سرعت چرخش)---
+        const planetsData = [
+            { name: "عطارد", color: 0xbc9a6c, size: 0.28, distance: 3.8, speed: 0.025, emissive: 0x442200 },
+            { name: "زهره", color: 0xe6b856, size: 0.35, distance: 5.2, speed: 0.018, emissive: 0x553311 },
+            { name: "زمین", color: 0x4c9aff, size: 0.38, distance: 6.8, speed: 0.015, emissive: 0x004466 },
+            { name: "مریخ", color: 0xcc6644, size: 0.34, distance: 8.5, speed: 0.012, emissive: 0x442200 },
+            { name: "مشتری", color: 0xd2b48c, size: 0.85, distance: 12.5, speed: 0.007, emissive: 0x331c0a },
+            { name: "زحل", color: 0xf0e6b2, size: 0.75, distance: 15.2, speed: 0.0055, emissive: 0x332200, hasRing: true },
+            { name: "اورانوس", color: 0xb0e0e6, size: 0.62, distance: 18.5, speed: 0.004, emissive: 0x226666 },
+            { name: "نپتون", color: 0x4a6eff, size: 0.6, distance: 22.0, speed: 0.0032, emissive: 0x002266 }
+        ];
+        
+        const planets = [];
+        const orbits = [];
+        
+        // حلقه‌های مدار (خطوط دایره‌ای)
+        planetsData.forEach(data => {
+            const points = [];
+            const radius = data.distance;
+            const segments = 128;
+            for (let i = 0; i <= segments; i++) {
+                const angle = (i / segments) * Math.PI * 2;
+                const x = Math.cos(angle) * radius;
+                const z = Math.sin(angle) * radius;
+                points.push(new THREE.Vector3(x, 0, z));
+            }
+            const orbitGeo = new THREE.BufferGeometry().setFromPoints(points);
+            const orbitMat = new THREE.LineBasicMaterial({ color: 0x88aaff, transparent: true, opacity: 0.3 });
+            const orbitLine = new THREE.LineLoop(orbitGeo, orbitMat);
+            scene.add(orbitLine);
+            orbits.push(orbitLine);
+        });
+        
+        // ساخت سیارات
+        planetsData.forEach((data, idx) => {
+            const geometry = new THREE.SphereGeometry(data.size, 96, 96);
+            const material = new THREE.MeshStandardMaterial({
+                color: data.color,
+                emissive: data.emissive,
+                emissiveIntensity: 0.15,
+                roughness: 0.5,
+                metalness: 0.3
+            });
+            const planet = new THREE.Mesh(geometry, material);
+            planet.userData = {
+                distance: data.distance,
+                speed: data.speed,
+                angle: Math.random() * Math.PI * 2,
+                name: data.name
+            };
+            scene.add(planet);
+            
+            // حلقه زحل
+            if (data.hasRing) {
+                const ringGeo = new THREE.TorusGeometry(data.size * 1.25, 0.2, 64, 200);
+                const ringMat = new THREE.MeshStandardMaterial({ color: 0xcbbf91, emissive: 0x442200, transparent: true });
+                const ring = new THREE.Mesh(ringGeo, ringMat);
+                ring.rotation.x = Math.PI / 2.2;
+                ring.rotation.z = 0.4;
+                planet.add(ring);
+            }
+            
+            // اضافه کردن یک ماهواره کوچک به بعضی سیارات (ماه برای زمین، قمر برای مشتری)
+            if (data.name === "زمین") {
+                const moonGeo = new THREE.SphereGeometry(0.09, 32);
+                const moonMat = new THREE.MeshStandardMaterial({ color: 0xccccaa });
+                const moon = new THREE.Mesh(moonGeo, moonMat);
+                moon.userData = { orbitRadius: 0.65, speed: 0.08, angle: 0 };
+                planet.add(moon);
+                moon.position.set(0.65, 0.1, 0);
+                planet.userData.moon = moon;
+            }
+            if (data.name === "مشتری") {
+                const moonIo = new THREE.Mesh(new THREE.SphereGeometry(0.12, 24), new THREE.MeshStandardMaterial({ color: 0xccaa77 }));
+                moonIo.userData = { orbitRadius: 1.1, speed: 0.05, angle: 0 };
+                planet.add(moonIo);
+                moonIo.position.set(1.1, 0.2, 0);
+                planet.userData.moonIo = moonIo;
+            }
+            
+            planets.push(planet);
+        });
+        
+        // --- کمربند سیارکی (هزاران ذره بین مریخ و مشتری)---
+        const asteroidCount = 2800;
+        const asteroidGeo = new THREE.BufferGeometry();
+        const asteroidPositions = new Float32Array(asteroidCount * 3);
+        for (let i = 0; i < asteroidCount; i++) {
+            const r = 9.5 + Math.random() * 2.5;
+            const angle = Math.random() * Math.PI * 2;
+            const yOff = (Math.random() - 0.5) * 0.8;
+            const x = Math.cos(angle) * r;
+            const z = Math.sin(angle) * r;
+            asteroidPositions[i*3] = x;
+            asteroidPositions[i*3+1] = yOff;
+            asteroidPositions[i*3+2] = z;
+        }
+        asteroidGeo.setAttribute('position', new THREE.BufferAttribute(asteroidPositions, 3));
+        const asteroidMat = new THREE.PointsMaterial({ color: 0xaa8866, size: 0.05 });
+        const asteroidField = new THREE.Points(asteroidGeo, asteroidMat);
+        scene.add(asteroidField);
+        
+        // --- ماهواره مصنوعی که به دور زمین می‌چرخد (مستقل)---
+        const satelliteGroup = new THREE.Group();
+        const satBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.08, 0.22), new THREE.MeshStandardMaterial({ color: 0xccccdd, metalness: 0.8 }));
+        const satWing = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.03, 0.1), new THREE.MeshStandardMaterial({ color: 0x88aaff }));
+        satBody.add(satWing);
+        satWing.position.x = 0.2;
+        const satWing2 = satWing.clone();
+        satWing2.position.x = -0.2;
+        satBody.add(satWing2);
+        satelliteGroup.add(satBody);
+        scene.add(satelliteGroup);
+        let satAngle = 0;
+        
+        // --- حلقه های غباری کهکشانی (نور پرداز)---
+        const dustCloudGeo = new THREE.BufferGeometry();
+        const dustCount = 1800;
+        const dustPositions = new Float32Array(dustCount * 3);
+        for (let i=0; i<dustCount; i++) {
+            const rad = 25 + Math.random() * 30;
+            const ang = Math.random() * Math.PI*2;
+            const yLev = (Math.random() - 0.5) * 3.5;
+            dustPositions[i*3] = Math.cos(ang) * rad;
+            dustPositions[i*3+1] = yLev;
+            dustPositions[i*3+2] = Math.sin(ang) * rad;
+        }
+        dustCloudGeo.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
+        const dustMat = new THREE.PointsMaterial({ color: 0x88aaff, size: 0.07, transparent: true, opacity: 0.4 });
+        const dustRing = new THREE.Points(dustCloudGeo, dustMat);
+        scene.add(dustRing);
+        
+        // --- ستاره های دنباله‌دار مصنوعی (چند ذره متحرک)---
+        const cometGroup = new THREE.Group();
+        const cometCount = 8;
+        const comets = [];
+        for (let i=0; i<cometCount; i++) {
+            const cometCore = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8), new THREE.MeshStandardMaterial({ color: 0xffaa88, emissive: 0xff4411 }));
+            cometCore.userData = { radius: 28 + Math.random() * 12, speed: 0.003 + Math.random()*0.002, angle: Math.random()*Math.PI*2, yOffset: (Math.random()-0.5)*2.5 };
+            cometGroup.add(cometCore);
+            comets.push(cometCore);
+        }
+        scene.add(cometGroup);
+        
+        // --- انیمیشن و حلقه حرکت سیارات، ماهواره و ... ---
+        let time = 0;
+        
+        // متغیرهای واکنش به ژیروسکوپ (اختیاری برای لپ‌تاپ/گوشی)
+        let targetCameraX = 0, targetCameraY = 0;
+        let gyroActive = false;
+        
+        if (typeof DeviceOrientationEvent !== 'undefined') {
+            const handleGyro = (e) => {
+                if (e.gamma && e.beta) {
+                    targetCameraX = Math.min(0.5, Math.max(-0.5, e.gamma / 70)) * 1.5;
+                    targetCameraY = Math.min(0.4, Math.max(-0.4, e.beta / 70)) * 1.2;
+                    gyroActive = true;
+                }
+            };
+            if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+                const requestGyroPerm = async () => {
+                    try {
+                        const perm = await DeviceOrientationEvent.requestPermission();
+                        if (perm === 'granted') window.addEventListener('deviceorientation', handleGyro);
+                    } catch(e) {}
+                    document.body.removeEventListener('click', requestGyroPerm);
+                    document.body.removeEventListener('touchstart', requestGyroPerm);
+                };
+                document.body.addEventListener('click', requestGyroPerm);
+                document.body.addEventListener('touchstart', requestGyroPerm);
+            } else {
+                window.addEventListener('deviceorientation', handleGyro);
+                gyroActive = true;
+            }
+        }
+        
+        // متغیرهای برای حرکت نرم دوربین با ژیروسکوپ (اختیاری)
+        let currentCamOffsetX = 0, currentCamOffsetY = 0;
+        
+        // --- حلقه اصلی انیمیشن ---
+        function animate() {
+            requestAnimationFrame(animate);
+            time += 0.016;
+            
+            // حرکت سیارات به دور خورشید
+            planets.forEach(planet => {
+                const data = planet.userData;
+                data.angle += data.speed;
+                const x = Math.cos(data.angle) * data.distance;
+                const z = Math.sin(data.angle) * data.distance;
+                planet.position.set(x, 0, z);
+                
+                // چرخش سیاره به دور خود
+                planet.rotation.y += 0.02;
+                
+                // حرکت ماه به دور زمین (اگر وجود داشته باشد)
+                if (data.moon) {
+                    const moon = data.moon;
+                    if (!moon.userData.angle) moon.userData.angle = 0;
+                    moon.userData.angle += 0.08;
+                    const mx = Math.cos(moon.userData.angle) * 0.7;
+                    const mz = Math.sin(moon.userData.angle) * 0.7;
+                    moon.position.set(mx, 0.1, mz);
+                }
+                if (data.moonIo) {
+                    const io = data.moonIo;
+                    if (!io.userData.angle) io.userData.angle = 0;
+                    io.userData.angle += 0.06;
+                    const ix = Math.cos(io.userData.angle) * 1.15;
+                    const iz = Math.sin(io.userData.angle) * 1.15;
+                    io.position.set(ix, 0.15, iz);
+                }
+            });
+            
+            // ماهواره مصنوعی به دور زمین (زمین در فاصله 6.8 قرار دارد)
+            const earthPlanet = planets.find(p => p.userData.name === "زمین");
+            if (earthPlanet) {
+                satAngle += 0.025;
+                const satOrbitRadius = 1.2;
+                const satX = earthPlanet.position.x + Math.cos(satAngle) * satOrbitRadius;
+                const satZ = earthPlanet.position.z + Math.sin(satAngle) * satOrbitRadius;
+                satelliteGroup.position.set(satX, 0.25 + Math.sin(satAngle*2)*0.1, satZ);
+                satelliteGroup.rotation.x = Math.sin(time*3)*0.5;
+                satelliteGroup.rotation.z = Math.cos(time*2)*0.3;
+            }
+            
+            // حرکت دنباله‌دارها
+            comets.forEach(comet => {
+                comet.userData.angle += comet.userData.speed;
+                const rad = comet.userData.radius;
+                const ang = comet.userData.angle;
+                const x = Math.cos(ang) * rad;
+                const z = Math.sin(ang) * rad;
+                comet.position.set(x, comet.userData.yOffset, z);
+                comet.rotation.x += 0.05;
+            });
+            
+            // چرخش کمربند سیارکی و حلقه غبار (چرخش آرام)
+            asteroidField.rotation.y += 0.001;
+            dustRing.rotation.y += 0.0008;
+            
+            // درخشش خورشید و تپش نور
+            const intensityPulse = 2.2 + Math.sin(time * 3) * 0.35;
+            sunLight.intensity = intensityPulse;
+            sunMaterial.emissiveIntensity = 1.2 + Math.sin(time * 4) * 0.25;
+            corona.scale.setScalar(1 + Math.sin(time * 2.5) * 0.02);
+            
+            // چرخش ذرات ستاره‌ای پس زمینه آرام
+            starsField.rotation.y += 0.0002;
+            glowStars.rotation.x += 0.0001;
+            
+            // واکنش به ژیروسکوپ (حرکت نرم دوربین)
+            if (gyroActive) {
+                currentCamOffsetX += (targetCameraX - currentCamOffsetX) * 0.08;
+                currentCamOffsetY += (targetCameraY - currentCamOffsetY) * 0.08;
+                // تنظیم target دوربین اربیت کنترل نمیتواند مستقیم، اما می توانیم موقعیت دوربین را دستی تغییر دهیم
+                // با ترکیب OrbitControls این کار تداخل دارد. برای تجربه بهتر، فقط در صورت عدم استفاده از کنترلر فعال می‌شود.
+                // برای جلوگیری از تداخل، یک افکت ملایم به دوربین اضافه می‌کنیم
+                if (!controls.autoRotate) {
+                    camera.position.x += (currentCamOffsetX * 0.5 - (camera.position.x - 0)) * 0.02;
+                    camera.position.y += (currentCamOffsetY * 0.4 - (camera.position.y - 12)) * 0.02;
+                    controls.target.set(0, 0, 0);
+                    controls.update();
+                }
+            }
+            
+            // بروزرسانی کنترلرها
+            controls.update();
+            
+            // رندر با افکت کامپوزر
+            effectComposer.render();
+        }
+        
+        animate();
+        
+        // تنظیم ریسایز
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            effectComposer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        
+        // اضافه کردن یک افکت لنز درخشان (اختیاری: نمایش هاله خورشید)
+        console.log("منظومه شمسی کهکشانی راه‌اندازی شد | خورشید، سیارات، ماهواره، دنباله‌دارها");
+        
+        // ایجاد یک راهنمای شناور ساده در کنسول
+        const style = document.createElement('style');
+        style.textContent = `canvas { cursor: grab; } canvas:active { cursor: grabbing; }`;
+        document.head.appendChild(style);
+    </script>
+</body>
+</html>
